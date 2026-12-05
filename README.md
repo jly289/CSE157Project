@@ -1,61 +1,34 @@
-# Gait detection - XIAO MG24 Sense (Labs 6, 9 and 10 combined)
+# Gait with two MG24 boards (one per ankle) - two separate programs
 
-Record walking -> filter -> FFT + features -> SVM -> normal vs. abnormal gait.
-No report is generated; you write and interpret the results yourself.
+Student prototype, NOT a medical device. Everything in demo/ and examples/ is SYNTHETIC rehearsal data.
 
-## Files
-| File | Purpose |
-|---|---|
-| `firmware/GaitLogger/GaitLogger.ino` | upload to the board (Arduino IDE, same setup as Lab 06) |
-| `gait_simple.py` | record + filter + before/after graphs + step metrics (Lab 6 part) |
-| `gait_ml.py` | Lab 9 feature extraction + Lab 10 SVM pipeline |
-| `data/` | your recordings (empty - record new data) |
-| `figures/` | all graphs/tables are written here |
+    pip install -r requirements.txt
 
-## 1. Collect NEW data
-Strap the board flat on the lower back. Per trial: stand still ~2 s, walk ~15 s, stand still ~2 s.
-**Name every file `<class>_<number>`** - the class is the text before the first underscore.
+## Program 1 - capture_analyze.py  (record, filter, graph, compare)
+1. Flash firmware/GaitLogger/GaitLogger.ino on both boards; set `ACCEL_RANGE_G 16` (ankle impacts are hard).
+2. Strap one board on each ankle (same orientation). Find the two serial ports.
+3. Record, once per walk (metronome = terminal bell, set the same --bpm you will analyse with):
+       python capture_analyze.py record --left COM5 --right COM6 --name normal --bpm 100
+       python capture_analyze.py record --left COM5 --right COM6 --name limp   --bpm 100
+   Stomp BOTH feet together on beat 2 (this lines the two boards' clocks up), stand still to beat 4, then walk on the beat.
+4. Analyse / compare:
+       python capture_analyze.py analyze normal limp --bpm 100
+   Rehearse without hardware:  `python capture_analyze.py analyze normal limp --bpm 100 --data demo`
 
-```bash
-pip install -r requirements.txt
-python gait_simple.py record --port COM5 --label normal_1
-python gait_simple.py record --port COM5 --label normal_2     # ... at least 6-8 trials
-python gait_simple.py record --port COM5 --label limp_1       # simulated abnormal gait
-python gait_simple.py record --port COM5 --label limp_2       # ... at least 6-8 trials
-```
-Simulated abnormal gait must be safe and repeatable, e.g. stiff-legged walking, a weight on one ankle,
-or one thick sole. Collect every trial separately (re-strap the board between some trials).
-You can add more classes (e.g. `shuffle_1`) - the code handles any number.
+Filters (zero-phase): Butterworth high-pass 0.25 Hz -> Butterworth low-pass 20 Hz -> 5-sample moving average.
+Then heel strikes -> step times -> cadence, step-time variability, left/right step difference,
+left/right impact difference, and the share of steps that fall on the metronome beat (+-15 %).
+Output in results/: fig1_filters, fig2_fft, fig3_beat, fig4_summary, summary.csv, one .json per run.
 
-Each `record` also writes before/after graphs (`figures/<name>_1_filter.png`, `_2_before_after.png`,
-`_3_spectrum.png`) and a step table.
+## Program 2 - showcase.py  (two black lines, side by side)
+Uses only the .json files from program 1:
+    python showcase.py normal limp                                   (window)
+    python showcase.py normal limp --save walks.gif                  (or .mp4)
+    python showcase.py normal limp --a-start 3 --b-start 5 --seconds 8   (pick which part of each walk)
+    python showcase.py normal limp --plain                           (only the two lines)
 
-## 2. Lab 9 - Feature extraction
-```bash
-python gait_ml.py features
-```
-| Deliverable | Output |
-|---|---|
-| (1) FFT of target signals | `lab9_1_fft.png` - FFT before vs. after filtering, and filtered FFT per class with peak frequencies |
-| (2) key features | `lab9_2_feature_ranking.png` (ANOVA F-score) + `lab9_3_top_features.png` (box plots of the best 6) |
-| (3) feature extraction design | `window_features()` in `gait_ml.py`: 4 s windows, 1 s hop, walking windows only, 15 features per window |
-| (4) visualise + effectiveness | `lab9_4_tsne.png` - t-SNE of raw vs. filtered features (+ silhouette score), and coloured by trial; `features.csv` |
-
-Features (computed on the acceleration magnitude, gravity removed)
-- Time domain: RMS, peak-to-peak, skewness, kurtosis, autocorrelation peak (regularity), cadence, step-time CV, odd/even step difference
-- FFT: dominant frequency, share of power at the dominant peak, spectral entropy, power in 0.5-3 / 3-8 / 8-20 Hz, 2nd-harmonic ratio
-
-## 3. Lab 10 - End-to-end pipeline
-```bash
-python gait_ml.py classify             # validate: SVM accuracy
-python gait_ml.py predict data/x.csv   # classify a saved recording
-python gait_ml.py live --port COM5     # record a new walk on the board and classify it
-```
-Pipeline: raw acceleration -> band-pass filter -> windows -> features -> StandardScaler -> SVM (RBF, C=1).
-
-Validation is **leave-one-trial-out**: all windows of a trial are either in training or in testing, never both
-(overlapping windows from the same trial are nearly identical, so a normal random split would give fake-high accuracy).
-`classify` compares: raw features vs. filtered features, and time-only vs. FFT-only vs. all features
-(`lab10_accuracy.png`, `lab10_accuracy.csv`, `lab10_confusion.png`). This is the "validate feature extraction
-with classifier accuracy" step.
-
+## Limits (say these in the report)
+- Step timing is measured; the leg swing angles are a generic drawing (swing scaled by impact strength).
+- Left/right step difference is good to about 2 percentage points (up to ~5) in synthetic tests, if the stomp is found.
+- The 5 % / 80 % / 10 % / 25 % limits are placeholders, not clinical values.
+- The board code and the record command were tested with a fake serial port only, never on real boards.

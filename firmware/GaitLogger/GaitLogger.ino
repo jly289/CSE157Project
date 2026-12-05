@@ -18,7 +18,7 @@
  *   device -> "BEGIN" / # metadata / header / data rows / "END"
  *
  * Mounting: snug belt at the lower back (L3-L5), sensor flat against the body.
- * For ankle/shank mounting change ACCEL_RANGE_G to 16.
+ * For ankle/shank mounting (GaitBeat two-board mode) change ACCEL_RANGE_G to 16 on both boards.
  */
 
 #include <LSM6DS3.h>

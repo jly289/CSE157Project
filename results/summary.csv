@@ -1,0 +1,3 @@
+run,verdict,flags,beat_bpm,steps,cadence,cadence_err_pct,on_beat_pct,step_cv_pct,lr_diff_pct,impact_L,impact_R,impact_diff_pct
+normal,IRREGULAR,cadence_err_pct step_cv_pct lr_diff_pct on_beat_pct,100.0,38.000,121.994,21.994,37.838,56.541,44.105,0.363,0.396,8.654
+limp,IRREGULAR,cadence_err_pct step_cv_pct lr_diff_pct on_beat_pct,100.0,29.000,93.277,6.723,25.000,54.700,25.334,0.555,0.663,17.782
