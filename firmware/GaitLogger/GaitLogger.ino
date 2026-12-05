@@ -1,32 +1,9 @@
-/*
- * GaitLogger.ino  -  XIAO MG24 Sense (onboard LSM6DS3 IMU)
- *
- * Records a fixed-length block of 3-axis acceleration into RAM at a fixed
- * rate, then dumps it over USB serial as CSV when the PC sends 'r'.
- *
- * Changes compared with Lab 06:
- *   - +/-8 g range (Lab 06 data clipped at +/-4 g during heel strike)
- *   - every sample carries a microsecond timestamp, so Python can measure
- *     the real sample rate and jitter instead of assuming it
- *   - IMU output rate (104 Hz) == logging rate, anti-alias bandwidth 50 Hz
- *   - metadata ("# key=value") lines so each CSV file is self-describing
- *
- * Serial protocol (115200 baud):
- *   device -> "READY" once per second while idle
- *   PC     -> 'r'
- *   device -> "START"                      (walk now - recording has begun)
- *   device -> "BEGIN" / # metadata / header / data rows / "END"
- *
- * Mounting: snug belt at the lower back (L3-L5), sensor flat against the body.
- * For ankle/shank mounting (GaitBeat two-board mode) change ACCEL_RANGE_G to 16 on both boards.
- */
-
 #include <LSM6DS3.h>
 #include <Wire.h>
 
-#define SAMPLE_RATE_HZ 104      // must be a valid LSM6DS3 ODR: 52, 104, 208 ...
-#define DURATION_S     20       // 20 s -> 2080 samples (~33 kB RAM)
-#define ACCEL_RANGE_G  8        // 2, 4, 8 or 16
+#define SAMPLE_RATE_HZ 104      
+#define DURATION_S     20       
+#define ACCEL_RANGE_G  8        
 #define NUM_SAMPLES    (SAMPLE_RATE_HZ * DURATION_S)
 
 LSM6DS3 myIMU(I2C_MODE, 0x6A);
@@ -51,7 +28,7 @@ void record() {
 
   for (uint16_t i = 0; i < NUM_SAMPLES; i++) {
     while ((int32_t)(micros() - next) < 0) {
-      // busy-wait until the next sample instant
+      // nothing
     }
     next += period_us;
 
@@ -86,7 +63,6 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
-  // IMU power enable on the XIAO MG24 Sense (same as Lab 06)
   pinMode(PD5, OUTPUT);
   digitalWrite(PD5, HIGH);
   delay(300);
@@ -94,7 +70,7 @@ void setup() {
   myIMU.settings.gyroEnabled     = 0;
   myIMU.settings.accelRange      = ACCEL_RANGE_G;
   myIMU.settings.accelSampleRate = SAMPLE_RATE_HZ;
-  myIMU.settings.accelBandWidth  = 50;   // analog anti-alias ~ Nyquist (fs/2)
+  myIMU.settings.accelBandWidth  = 50;   
 
   if (myIMU.begin() != 0) {
     Serial.println("IMU initialization failed");

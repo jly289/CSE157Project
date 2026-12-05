@@ -1,0 +1,4 @@
+setup,accuracy_pct,test_windows,validation
+"A  filtered, all 9 features",93.8,16,time split inside each recording (optimistic)
+"B  raw (no filter), all 9 features",100.0,16,time split inside each recording (optimistic)
+"C  filtered, best 3 features",93.8,16,time split inside each recording (optimistic)

@@ -1,6 +1,6 @@
 # Gait with two MG24 boards (one per ankle) - two separate programs
 
-Student prototype, NOT a medical device. Everything in demo/ and examples/ is SYNTHETIC rehearsal data.
+Prototype:
 
     pip install -r requirements.txt
 
@@ -26,9 +26,3 @@ Uses only the .json files from program 1:
     python showcase.py normal limp --save walks.gif                  (or .mp4)
     python showcase.py normal limp --a-start 3 --b-start 5 --seconds 8   (pick which part of each walk)
     python showcase.py normal limp --plain                           (only the two lines)
-
-## Limits (say these in the report)
-- Step timing is measured; the leg swing angles are a generic drawing (swing scaled by impact strength).
-- Left/right step difference is good to about 2 percentage points (up to ~5) in synthetic tests, if the stomp is found.
-- The 5 % / 80 % / 10 % / 25 % limits are placeholders, not clinical values.
-- The board code and the record command were tested with a fake serial port only, never on real boards.

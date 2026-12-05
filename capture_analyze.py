@@ -1,20 +1,3 @@
-#!/usr/bin/env python3
-"""
-capture_analyze.py - PROGRAM 1: record two ankle boards, filter, graph, compare two walks.
-
-  python capture_analyze.py record  --left COM5 --right COM6 --name normal --bpm 100
-  python capture_analyze.py record  --left COM5 --right COM6 --name limp   --bpm 100
-  python capture_analyze.py analyze normal limp --bpm 100                 (reads data/normal_L.csv ...)
-  python capture_analyze.py analyze normal limp --bpm 100 --data demo     (synthetic rehearsal data)
-
-Filters (all zero-phase, so they do not shift the heel strikes in time):
-  1. Butterworth high-pass 0.25 Hz  (order 2, run forwards+backwards = 4)  removes gravity / drift
-  2. Butterworth low-pass  20 Hz    (order 4, forwards+backwards = 8)      removes vibration / noise
-  3. Moving average, 5 samples (~48 ms)                                    smooths the last spikes
-Then: heel strikes -> step times -> cadence, variability, left/right difference, on-the-beat share.
-
-Output in results/: 4 figures, <name>.json per run (used by showcase.py), summary.csv.
-"""
 import argparse
 import csv
 import json
@@ -26,21 +9,18 @@ import time
 import numpy as np
 from scipy import signal
 
-# ---- settings you may change ------------------------------------------------------------
+# settings that can change
 HP_HZ, HP_ORDER = 0.25, 2
 LP_HZ, LP_ORDER = 20.0, 4
-MA_S = 0.05                  # moving-average length in seconds
-MIN_STRIDE_S = 0.6           # one heel strike per leg per stride, so >= 0.6 s apart
-MIN_PROM_G = 0.10            # smallest bump counted as a heel strike
-BEAT_TOL = 0.15              # a step is "on the beat" if its length is within 15 % of the beat period
+MA_S = 0.05                  
+MIN_STRIDE_S = 0.6           
+MIN_PROM_G = 0.10            
+BEAT_TOL = 0.15              
 LIMITS = dict(cadence_err_pct=5, on_beat_pct=80, step_cv_pct=5, lr_diff_pct=10, impact_diff_pct=25, min_steps=10)
-# (placeholders - tune them on your own recordings; this is a student prototype, not a medical device)
-# -------------------------------------------------------------------------------------------
-
+# -----------------------------
 BLUE, ORANGE, VIOLET, GRAY = "#257de0", "#f47230", "#6a4ce2", "#555555"
 
 
-# ============================== 1. capture ==================================================
 def record_one(port, path, countdown, go, on_start, baud=115200):
     import serial
     ser = serial.Serial(port, baud, timeout=2)
@@ -50,7 +30,7 @@ def record_one(port, path, countdown, go, on_start, baud=115200):
         for k in range(countdown, 0, -1):
             print(f"Starting in {k} ...", end="\r", flush=True)
             time.sleep(1)
-        go.wait(timeout=60)                    # both boards get 'r' at the same moment
+        go.wait(timeout=60)                    
         ser.write(b"r")
         rows, meta, rec, t_end = [], {}, False, time.time() + 120
         while time.time() < t_end:
@@ -81,7 +61,7 @@ def cmd_record(a):
     paths = {s: os.path.join(a.data, f"{a.name}_{s}.csv") for s in "LR"}
     go, errs, started, stop = threading.Barrier(2), [], [], threading.Event()
 
-    def metronome():                                  # one terminal bell per step
+    def metronome():                                  
         t0, k = time.time(), 0
         while not stop.is_set() and k * 60 / a.bpm < 22:
             print("\a beat", k + 1, end="\r", flush=True)
@@ -97,7 +77,7 @@ def cmd_record(a):
     def work(i, side, port):
         try:
             record_one(port, paths[side], a.countdown if i == 0 else 0, go, on_start)
-        except Exception as e:                        # noqa: BLE001
+        except Exception as e:                        
             errs.append(e)
             go.abort()
 
@@ -111,7 +91,7 @@ def cmd_record(a):
     print("\nSaved", paths["L"], "and", paths["R"])
 
 
-# ============================== 2. signal processing =========================================
+# 2. signal processing
 def load(path):
     meta, synthetic, rows = {}, False, []
     with open(path) as f:
@@ -122,12 +102,12 @@ def load(path):
                 if "=" in line:
                     k, v = line[1:].split("=", 1)
                     meta[k.strip()] = v.strip()
-            elif line[:1].isdigit():                  # data rows: sample,t_us,ax,ay,az
+            elif line[:1].isdigit():                  
                 rows.append([float(v) for v in line.split(",")[:5]])
     d = np.array(rows)
     acc = d[:, 2:5]
     fs = float(meta.get("sample_rate_hz", 104))
-    fs = 1e6 / np.median(np.diff(d[:, 1]))            # measured rate beats the nominal one
+    fs = 1e6 / np.median(np.diff(d[:, 1]))            
     return acc, fs, float(meta.get("accel_range_g", 0)), synthetic
 
 
@@ -143,7 +123,7 @@ def filter_stages(x, fs):
 def heel_strikes(x, fs):
     pk, _ = signal.find_peaks(x, distance=int(MIN_STRIDE_S * fs), prominence=MIN_PROM_G)
     if len(pk) > 3:
-        pk = pk[x[pk] >= 0.3 * np.median(x[pk])]     # drop tiny noise peaks
+        pk = pk[x[pk] >= 0.3 * np.median(x[pk])]     
     return pk
 
 
@@ -173,8 +153,6 @@ def analyse_run(name, data, bpm, stomp=True):
     tl, tr, sync = L["t"].copy(), R["t"].copy(), None
     keep_l, keep_r = np.arange(len(tl)), np.arange(len(tr))
     if stomp:
-        # a two-foot stomp is ONE event seen by both boards: the time between the two first peaks
-        # is the clock offset of the boards. Then the stomp peak is dropped from both lists.
         if len(tl) > 3 and len(tr) > 3 and tl[1] - tl[0] > 0.9 and tr[1] - tr[0] > 0.9 and abs(tr[0] - tl[0]) < 0.25:
             sync = float(tr[0] - tl[0])
             tr = tr - sync
@@ -194,10 +172,10 @@ def analyse_run(name, data, bpm, stomp=True):
     on_beat = np.zeros(len(ev), dtype=bool)
     step_t = np.diff(times) if len(ev) > 1 else np.array([])
     if len(step_t):
-        on_beat[1:] = np.abs(step_t - P) <= BEAT_TOL * P        # a step is judged by the interval that ends in it
+        on_beat[1:] = np.abs(step_t - P) <= BEAT_TOL * P        
     alt = sides[1:] != sides[:-1] if len(ev) > 1 else np.array([], bool)
-    a = step_t[alt & (sides[:-1] == 0)] if len(step_t) else step_t       # L->R steps
-    b = step_t[alt & (sides[:-1] == 1)] if len(step_t) else step_t       # R->L steps
+    a = step_t[alt & (sides[:-1] == 0)] if len(step_t) else step_t       
+    b = step_t[alt & (sides[:-1] == 1)] if len(step_t) else step_t       
     if len(a) >= 3 and len(b) >= 3:
         both = np.concatenate([a, b])
         m["cadence"] = 60 / both.mean()
@@ -218,7 +196,7 @@ def analyse_run(name, data, bpm, stomp=True):
         if m["on_beat_pct"] < LIMITS["on_beat_pct"]:
             flags.append("on_beat_pct")
     verdict = "STEADY" if not flags else ("CHECK" if len(flags) == 1 else "IRREGULAR")
-    for s, tt, keep in (("L", tl, keep_l), ("R", tr, keep_r)):    # on-beat flag per strike, for showcase.py
+    for s, tt, keep in (("L", tl, keep_l), ("R", tr, keep_r)):    
         legs[s]["strikes"] = tt
     ob = {0: [False] * len(tl), 1: [False] * len(tr)}
     for k, (side, i) in enumerate(zip(sides, idx)):
@@ -228,7 +206,7 @@ def analyse_run(name, data, bpm, stomp=True):
                 impact_strikes=(imp_l, imp_r), keep=(keep_l, keep_r), stomp_used=sync is not None)
 
 
-# ============================== 3. graphs ====================================================
+# 3. graphs
 def setup_plot():
     import matplotlib
     matplotlib.use("Agg")
@@ -269,7 +247,7 @@ def fig_filters(plt, runs, out):
                      "final": f"   [{len(leg['pk'])} peaks found, dots]"}.get(key, "")
             ax[k][c].set_title((f"{r['name']}, left ankle - " if k == 0 else "") + title + extra, loc="left")
         ax[3][c].set_xlabel("time (s)")
-    for k in range(4):                                  # same vertical scale in a row so runs can be compared
+    for k in range(4):                                  
         lo = min(a.get_ylim()[0] for a in ax[k])
         hi = max(a.get_ylim()[1] for a in ax[k])
         for a in ax[k]:
@@ -317,7 +295,6 @@ def fig_beat(plt, runs, out):
             leg = r["legs"][s]
             t = np.arange(leg["n"]) / leg["fs"] - (r["sync_s"] or 0.0) * (s == "R")
             top.plot(t, leg["st"]["final"], color=col, lw=0.9, label=f"{s} ankle")
-        # beat grid, drawn from the first step
         g = t0
         while g < (r["times"][-1] + P if len(r["times"]) else 0):
             top.axvline(g, color=VIOLET, lw=0.6, ls=":", alpha=0.8)
@@ -334,7 +311,6 @@ def fig_beat(plt, runs, out):
         h.append(Line2D([0], [0], color=VIOLET, lw=0.9, ls=":"))
         top.legend(h, ["L ankle", "R ankle", f"metronome beat every {P:.2f} s"], loc="lower right",
                    bbox_to_anchor=(1, 1.0), frameon=False, ncol=3, fontsize=8)
-        # step lengths vs beat
         ts = r["times"][1:]
         d = r["step_t"]
         ok = r["on_beat"][1:]
@@ -386,7 +362,7 @@ def fig_summary(plt, runs, out):
     plt.close(fig)
 
 
-# ============================== 4. command: analyze ==========================================
+# 4. command: analyze
 def cmd_analyze(a):
     if len(a.names) < 1:
         sys.exit("give at least one run name, e.g.  analyze normal limp")

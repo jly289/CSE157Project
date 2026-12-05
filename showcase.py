@@ -1,20 +1,3 @@
-#!/usr/bin/env python3
-"""
-showcase.py - PROGRAM 2: two walks side by side as two black lines (legs).
-
-It only needs the .json files that capture_analyze.py wrote to results/ (heel-strike times per leg).
-
-  python showcase.py normal limp                       window opens, both walks play
-  python showcase.py normal limp --save walks.gif      write a GIF  (.mp4 works too, needs ffmpeg)
-  python showcase.py normal limp --a-start 3 --b-start 5 --seconds 8     pick which 8 s of each walk to show
-  python showcase.py normal limp --plain               nothing but the two black lines
-
-Each black line is one leg. The timing of every step comes from the measured heel strikes of that leg.
-The swing size is a made-up generic gait scaled by how hard that leg hit the ground (weaker impact ->
-shorter swing). The joint angles are NOT measured - this is an illustration, not a motion capture.
-Small dot at the top = metronome beat. Ring on the ground at each heel strike: filled = on the beat,
-hollow = off the beat.
-"""
 import argparse
 import json
 import os
@@ -22,10 +5,10 @@ import sys
 
 import numpy as np
 
-SWING_RAD = 0.45          # half swing angle of a full-strength leg (about 26 degrees)
-STANCE = 0.6              # share of a stride the foot is on the ground
-HIP_H = 1.0               # hip height (drawing units)
-W = 2.4                   # half-width of one panel (drawing units)
+SWING_RAD = 0.45          
+STANCE = 0.6              
+HIP_H = 1.0               
+W = 2.4                   
 
 
 def load_run(results, name):
@@ -45,18 +28,18 @@ class Leg:
         """returns (x, y) of the foot relative to the hip (y negative = below)."""
         k = np.searchsorted(self.t, t, side="right") - 1
         if k < 0 or k >= len(self.t) - 1:
-            ang, lift = 0.0, 0.0                              # not walking yet / any more: stand
+            ang, lift = 0.0, 0.0                              
             return 0.0, -HIP_H
         D = self.t[k + 1] - self.t[k]
         u = (t - self.t[k]) / D
         A = self.amp
-        if u < STANCE:                                         # foot on the ground, moving backwards under the body
+        if u < STANCE:                                         
             ang, lift = A * (1 - 2 * u / STANCE), 0.0
-        else:                                                  # swing: leg comes forward, foot lifts a little
+        else:                                                  
             v = (u - STANCE) / (1 - STANCE)
-            s = 0.5 - 0.5 * np.cos(np.pi * v)                  # smooth start and stop
+            s = 0.5 - 0.5 * np.cos(np.pi * v)                  
             ang, lift = -A + 2 * A * s, 0.22 * np.sin(np.pi * v)
-        length = HIP_H / np.cos(ang) - lift                   # on the ground the foot stays on the floor
+        length = HIP_H / np.cos(ang) - lift                   
         return length * np.sin(ang), -(length * np.cos(ang))
 
     def strike_near(self, t, window=0.12):
@@ -94,8 +77,7 @@ def main():
     runs = [load_run(a.results, a.a), load_run(a.results, a.b)]
     starts = [a.a_start if a.a_start is not None else first_strike(runs[0]) - 0.6,
               a.b_start if a.b_start is not None else first_strike(runs[1]) - 0.6]
-    ref = np.mean([runs[0]["impact_L"], runs[0]["impact_R"]])       # strength of a leg is relative to walk A's average
-
+    ref = np.mean([runs[0]["impact_L"], runs[0]["impact_R"]])       
     panels = []
     for r in runs:
         legs = []
@@ -104,7 +86,7 @@ def main():
             legs.append(Leg(r[f"strikes_{s}"], r[f"on_beat_{s}"], amp))
         bpm = r["bpm"]
         stride = np.mean([np.mean(np.diff(l.t)) for l in legs if len(l.t) > 2] or [1.2])
-        speed = 2 * HIP_H * np.tan(legs[0].amp) / (STANCE * stride)       # ground scrolls like a treadmill
+        speed = 2 * HIP_H * np.tan(legs[0].amp) / (STANCE * stride)       
         panels.append((r, legs, bpm, speed))
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
@@ -128,7 +110,7 @@ def main():
     if any(x["synthetic"] for x in runs):
         fig.text(0.5, 0.02, "SYNTHETIC demo data", ha="center", fontsize=9, color="#555555")
 
-    ring_until = [[(-9, False), (-9, False)] for _ in panels]      # time of the last strike drawn per leg: (until, on_beat)
+    ring_until = [[(-9, False), (-9, False)] for _ in panels]      
     n_frames = int(a.seconds * a.fps)
 
     def draw(frame):
